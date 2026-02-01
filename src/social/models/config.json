@@ -1,0 +1,26 @@
+{
+  "model_name": "bert-base-uncased",
+  "max_sequence_length": 128,
+  "num_labels": 7,
+  "event_types": [
+    "accident",
+    "road_closure",
+    "protest",
+    "weather",
+    "congestion",
+    "construction",
+    "irrelevant"
+  ],
+  "event_descriptions": {
+    "accident": "traffic accident, car crash, vehicle collision, wreck",
+    "road_closure": "road closed, lane blocked, street shutdown, road closure",
+    "protest": "protest, demonstration, rally, march, gathering blocking traffic",
+    "weather": "flooding, storm damage, rain causing traffic issues, weather emergency",
+    "congestion": "traffic jam, heavy traffic, delays, slow moving traffic, gridlock",
+    "construction": "road construction, roadwork, maintenance, repairs",
+    "irrelevant": "not related to traffic, roads, or transportation"
+  },
+  "confidence_threshold": 0.5,
+  "trained": false,
+  "created_at": "2026-02-02"
+}

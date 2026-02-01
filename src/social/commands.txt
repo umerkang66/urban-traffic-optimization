@@ -1,0 +1,7 @@
+python -m src.social.cli hydrate --max-tweets 5000 # DONE
+
+python -m src.social.cli detect --max-tweets 5000
+
+python -m src.social.cli pipeline --max-tweets 5000
+
+python -m src.social.cli monitor --query "traffic accident lahore"

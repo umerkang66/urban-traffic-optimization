@@ -1,0 +1,176 @@
+{
+  "overall_quality": "POOR - Consider retraining GAN",
+  "overall_score": -0.377,
+  "tests_passed": 3,
+  "tests_total": 13,
+  "pass_rate": 23.08,
+  "real_data_rows": 11445,
+  "synthetic_data_rows": 3296160,
+  "columns_validated": [
+    "num_cars",
+    "num_trucks",
+    "num_pedestrians"
+  ],
+  "detailed_results": [
+    {
+      "metric_name": "basic_stats_num_cars",
+      "score": 0.0953,
+      "passed": false,
+      "threshold": 0.2,
+      "details": {
+        "real_mean": 4.9824,
+        "synthetic_mean": 13.1917,
+        "mean_error": 1.6477,
+        "real_std": 3.7884,
+        "synthetic_std": 4.4013,
+        "std_error": 0.1618
+      }
+    },
+    {
+      "metric_name": "basic_stats_num_trucks",
+      "score": -2.8984,
+      "passed": false,
+      "threshold": 0.2,
+      "details": {
+        "real_mean": 0.2924,
+        "synthetic_mean": 2.4277,
+        "mean_error": 7.3014,
+        "real_std": 0.6195,
+        "synthetic_std": 0.9265,
+        "std_error": 0.4955
+      }
+    },
+    {
+      "metric_name": "basic_stats_num_pedestrians",
+      "score": -7.1821,
+      "passed": false,
+      "threshold": 0.2,
+      "details": {
+        "real_mean": 0.55,
+        "synthetic_mean": 9.2927,
+        "mean_error": 15.8952,
+        "real_std": 1.4846,
+        "synthetic_std": 0.7883,
+        "std_error": 0.469
+      }
+    },
+    {
+      "metric_name": "ks_test_num_cars",
+      "score": 0.3271,
+      "passed": false,
+      "threshold": 0.15,
+      "details": {
+        "ks_statistic": 0.6729,
+        "p_value": 0.0
+      }
+    },
+    {
+      "metric_name": "ks_test_num_trucks",
+      "score": 0.2276,
+      "passed": false,
+      "threshold": 0.15,
+      "details": {
+        "ks_statistic": 0.7724,
+        "p_value": 0.0
+      }
+    },
+    {
+      "metric_name": "ks_test_num_pedestrians",
+      "score": 0.0104,
+      "passed": false,
+      "threshold": 0.15,
+      "details": {
+        "ks_statistic": 0.9896,
+        "p_value": 0.0
+      }
+    },
+    {
+      "metric_name": "js_divergence_num_cars",
+      "score": 0.3205,
+      "passed": false,
+      "threshold": 0.3,
+      "details": {
+        "js_divergence": 0.6795
+      }
+    },
+    {
+      "metric_name": "js_divergence_num_trucks",
+      "score": 0.2949,
+      "passed": false,
+      "threshold": 0.3,
+      "details": {
+        "js_divergence": 0.7051
+      }
+    },
+    {
+      "metric_name": "js_divergence_num_pedestrians",
+      "score": 0.1841,
+      "passed": false,
+      "threshold": 0.3,
+      "details": {
+        "js_divergence": 0.8159
+      }
+    },
+    {
+      "metric_name": "correlation_preservation",
+      "score": 0.7198,
+      "passed": false,
+      "threshold": 0.2,
+      "details": {
+        "frobenius_norm": 1.1887,
+        "normalized_diff": 0.2802
+      }
+    },
+    {
+      "metric_name": "range_validation_num_cars",
+      "score": 1.0,
+      "passed": true,
+      "threshold": 0.95,
+      "details": {
+        "real_range": [
+          0.0,
+          26.0
+        ],
+        "synthetic_range": [
+          0.0,
+          26.0
+        ],
+        "in_range_percentage": 1.0
+      }
+    },
+    {
+      "metric_name": "range_validation_num_trucks",
+      "score": 1.0,
+      "passed": true,
+      "threshold": 0.95,
+      "details": {
+        "real_range": [
+          0.0,
+          6.0
+        ],
+        "synthetic_range": [
+          0.0,
+          6.0
+        ],
+        "in_range_percentage": 1.0
+      }
+    },
+    {
+      "metric_name": "range_validation_num_pedestrians",
+      "score": 1.0,
+      "passed": true,
+      "threshold": 0.95,
+      "details": {
+        "real_range": [
+          0.0,
+          18.0
+        ],
+        "synthetic_range": [
+          0.0,
+          18.0
+        ],
+        "in_range_percentage": 1.0
+      }
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+# Requirements for Module 4: Social Media Event Detection
+
+# Core ML
+torch>=2.0.0
+transformers>=4.30.0
+
+# NLP
+spacy>=3.5.0
+
+# Data processing
+pandas>=2.0.0
+numpy>=1.24.0
+tqdm>=4.65.0
+
+# HTTP client
+requests>=2.28.0
+
+# Optional: for zero-shot classification
+# sentencepiece>=0.1.99
+
+# Download spaCy model after install:
+# python -m spacy download en_core_web_sm
