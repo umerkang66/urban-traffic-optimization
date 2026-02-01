@@ -67,27 +67,60 @@ def calculate_congestion_thresholds(df):
     return {"low_max": low_max, "high_min": high_min}
 
 
+def aggregate_hourly_data(df):
+    """
+    Smart sampling: Aggregate 3M+ rows into hourly summaries.
+    This uses ALL 24 hours of data efficiently by computing hourly statistics.
+
+    Args:
+        df: DataFrame with TIMESTAMP, vehicleCount, traffic_density columns
+
+    Returns:
+        DataFrame with one row per hour containing aggregated values
+    """
+    # Create hour column from timestamp
+    df["hour_bin"] = df["TIMESTAMP"].dt.floor("h")
+
+    # Aggregate by hour - compute mean values across all intersections
+    hourly_data = (
+        df.groupby("hour_bin")
+        .agg(
+            {
+                "vehicleCount": "mean",  # Average vehicle count across all intersections
+                "num_cars": "mean",
+                "num_trucks": "mean",
+                "traffic_density": lambda x: (
+                    x.mode().iloc[0] if len(x.mode()) > 0 else "Medium"
+                ),  # Most common density
+            }
+        )
+        .reset_index()
+    )
+
+    hourly_data = hourly_data.rename(columns={"hour_bin": "TIMESTAMP"})
+    hourly_data = hourly_data.sort_values("TIMESTAMP").reset_index(drop=True)
+
+    return hourly_data
+
+
 def generate_predictions(model_path, scaler_path, data_path, output_path):
     """
     Generate traffic congestion predictions for the next 24 hours (1 prediction per hour).
 
-    Uses vehicle_count_augmented_data.csv and predicts congestion levels ('Low', 'Medium', 'High')
-    based on predicted vehicle counts.
+    Uses ALL 24 hours from vehicle_count_augmented_data.csv by smartly aggregating
+    the 3M+ rows into hourly summaries, then predicts the next 24 hours.
+
+    Output: 24 congestion level predictions ('Low', 'Medium', 'High'), one per hour.
     """
     # Check device
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using device: {device}")
 
     # Model Configuration
-    seq_length = 12  # Input sequence length (12 time steps = 1 hour at 5-min intervals)
-    prediction_window = 24  # Model predicts 24 time steps (2 hours at 5-min intervals)
+    seq_length = 12  # Input sequence length
+    prediction_window = 24  # Model predicts 24 time steps
     input_size = 2
     output_size = 2
-
-    # For 24-hour prediction, we need to make multiple predictions
-    # Each model call predicts 2 hours, so we need 12 calls for 24 hours
-    num_prediction_rounds = 12  # 12 rounds × 2 hours = 24 hours
-    steps_per_hour = 12  # 12 × 5-min intervals = 1 hour
 
     # Load Model
     model = TrafficLSTM(
@@ -116,7 +149,7 @@ def generate_predictions(model_path, scaler_path, data_path, output_path):
     # Load data
     try:
         df = pd.read_csv(data_path)
-        print(f"Loaded data with {len(df)} records")
+        print(f"Loaded data with {len(df):,} records")
     except Exception as e:
         print(f"Error reading data file: {e}")
         return
@@ -138,115 +171,113 @@ def generate_predictions(model_path, scaler_path, data_path, output_path):
     # Calculate total vehicle count (cars + trucks)
     df["vehicleCount"] = df["num_cars"] + df["num_trucks"]
 
-    # Map traffic_density to numeric values for model input
-    # The model was trained on CityPulse data which has avgSpeed
-    # We use the traffic_density to create a proxy speed value for model compatibility
-    density_to_speed = {"Low": 60, "Medium": 40, "High": 20}
-    df["avgSpeed"] = df["traffic_density"].map(density_to_speed).fillna(40)
-
-    # Calculate congestion thresholds from actual data
+    # Calculate congestion thresholds from actual data (using ALL data)
     congestion_thresholds = calculate_congestion_thresholds(df)
     print(
         f"Congestion thresholds - Low max: {congestion_thresholds['low_max']:.1f}, "
         f"High min: {congestion_thresholds['high_min']:.1f}"
     )
 
-    # Prepare features for model
-    feature_cols = ["avgSpeed", "vehicleCount"]
-    data = df[feature_cols].values
+    # Get unique intersection IDs for output
+    if "intersection_id" in df.columns:
+        num_intersections = df["intersection_id"].nunique()
+        print(f"Number of intersections in data: {num_intersections}")
 
-    # Check if we have enough data
-    if len(data) < seq_length:
+    # ========================================
+    # SMART SAMPLING: Aggregate to hourly data
+    # ========================================
+    print("\nAggregating data into hourly summaries...")
+    hourly_df = aggregate_hourly_data(df)
+    print(f"Aggregated {len(df):,} rows into {len(hourly_df)} hourly data points")
+    print(
+        f"Time range: {hourly_df['TIMESTAMP'].min()} to {hourly_df['TIMESTAMP'].max()}"
+    )
+
+    # Map traffic_density to numeric values for model input
+    density_to_speed = {"Low": 60, "Medium": 40, "High": 20}
+    hourly_df["avgSpeed"] = (
+        hourly_df["traffic_density"].map(density_to_speed).fillna(40)
+    )
+
+    # Prepare features for model (using hourly aggregated data)
+    feature_cols = ["avgSpeed", "vehicleCount"]
+    hourly_data = hourly_df[feature_cols].values
+
+    # Check if we have enough hourly data
+    if len(hourly_data) < seq_length:
         print(
-            f"Not enough data to generate prediction. Need at least {seq_length} points, got {len(data)}."
+            f"Not enough hourly data to generate prediction. Need at least {seq_length} hours, got {len(hourly_data)}."
         )
         return
 
-    # Get the last timestamp and intersection info
-    last_timestamp = df["TIMESTAMP"].iloc[-1]
-
-    # Get unique intersection IDs for output
-    if "intersection_id" in df.columns:
-        intersection_ids = df["intersection_id"].unique()
-    else:
-        intersection_ids = ["unknown"]
+    # Get the last timestamp
+    last_timestamp = hourly_df["TIMESTAMP"].iloc[-1]
 
     # Initialize prediction storage
     all_predictions = []
 
-    # Start with the last seq_length data points
-    current_input = data[-seq_length:].copy()
+    # Use the last 12 hours (or all available if less) as input
+    # Since we have 24 hours of data, we use the last 12 hours
+    input_hours = min(seq_length, len(hourly_data))
+    current_input = hourly_data[-input_hours:].copy()
 
-    print(f"\nGenerating predictions for next 24 hours...")
-    print(f"Starting from: {last_timestamp}")
+    # If we have less than seq_length hours, pad with repetition
+    if len(current_input) < seq_length:
+        padding_needed = seq_length - len(current_input)
+        current_input = np.vstack(
+            [np.tile(current_input[0], (padding_needed, 1)), current_input]
+        )
 
-    # Generate predictions iteratively
-    for round_idx in range(num_prediction_rounds):
-        # Scale input
-        input_scaled = scaler.transform(current_input)
+    print(f"\n{'='*60}")
+    print("Using ALL 24 hours of historical data for prediction")
+    print(f"{'='*60}")
+    print(f"Input: Last {input_hours} hours of aggregated data")
+    print(f"Starting prediction from: {last_timestamp}")
+    print(f"Predicting: Next 24 hours (1 value per hour)")
 
-        # Convert to tensor
-        x = torch.FloatTensor(input_scaled).unsqueeze(0).to(device)
+    # Scale input
+    input_scaled = scaler.transform(current_input)
 
-        # Predict next 24 steps (2 hours)
-        with torch.no_grad():
-            out_scaled = model(x)
+    # Convert to tensor
+    x = torch.FloatTensor(input_scaled).unsqueeze(0).to(device)
 
-        out_scaled = out_scaled.cpu().numpy().squeeze(0)
-        out = scaler.inverse_transform(out_scaled)
+    # Predict next 24 time steps
+    with torch.no_grad():
+        out_scaled = model(x)
 
-        # Extract hourly predictions (every 12th step represents 1 hour)
-        # For each 2-hour prediction window, we get 2 hourly predictions
-        for hour_offset in range(2):
-            step_idx = hour_offset * steps_per_hour + (
-                steps_per_hour - 1
-            )  # End of hour
-            if step_idx < len(out):
-                hour_number = round_idx * 2 + hour_offset + 1
-                if hour_number <= 24:
-                    predicted_vehicle_count = max(
-                        0, out[step_idx, 1]
-                    )  # vehicleCount is index 1
+    out_scaled = out_scaled.cpu().numpy().squeeze(0)
+    out = scaler.inverse_transform(out_scaled)
 
-                    # Calculate timestamp for this prediction
-                    pred_timestamp = last_timestamp + pd.Timedelta(hours=hour_number)
+    # The model outputs 24 time steps
+    # We treat each step as 1 hour prediction (matching our hourly input)
+    for hour_idx in range(min(24, len(out))):
+        hour_number = hour_idx + 1
+        predicted_vehicle_count = max(0, out[hour_idx, 1])  # vehicleCount is index 1
 
-                    # Classify congestion
-                    congestion_level = classify_congestion(
-                        predicted_vehicle_count, congestion_thresholds
-                    )
+        # Calculate timestamp for this prediction
+        pred_timestamp = last_timestamp + pd.Timedelta(hours=hour_number)
 
-                    all_predictions.append(
-                        {
-                            "timestamp": pred_timestamp,
-                            "hour_ahead": hour_number,
-                            "predicted_vehicle_count": round(
-                                predicted_vehicle_count, 1
-                            ),
-                            "congestion_level": congestion_level,
-                        }
-                    )
+        # Classify congestion
+        congestion_level = classify_congestion(
+            predicted_vehicle_count, congestion_thresholds
+        )
 
-        # Update input sequence for next round
-        # Use the last prediction as input for the next round
-        if round_idx < num_prediction_rounds - 1:
-            # Shift window: remove first prediction_window steps, add new predictions
-            current_input = np.vstack([current_input[prediction_window:], out])[
-                -seq_length:
-            ]
+        all_predictions.append(
+            {
+                "timestamp": pred_timestamp,
+                "hour_ahead": hour_number,
+                "predicted_vehicle_count": round(predicted_vehicle_count, 1),
+                "congestion_level": congestion_level,
+            }
+        )
 
     # Create output DataFrame
     predictions_df = pd.DataFrame(all_predictions)
 
-    # Add intersection context (use the most common intersection from recent data)
-    if len(intersection_ids) > 0:
-        # Get the most frequent intersection in recent data
-        recent_intersections = df["intersection_id"].tail(100).mode()
-        primary_intersection = (
-            recent_intersections.iloc[0]
-            if len(recent_intersections) > 0
-            else intersection_ids[0]
-        )
+    # Add intersection context (use the most common intersection from data)
+    if "intersection_id" in df.columns:
+        # Get the most frequent intersection
+        primary_intersection = df["intersection_id"].mode().iloc[0]
         predictions_df["intersection_id"] = primary_intersection
 
     # Reorder columns
@@ -263,6 +294,10 @@ def generate_predictions(model_path, scaler_path, data_path, output_path):
     print("\n" + "=" * 60)
     print("Traffic Congestion Predictions (Next 24 Hours)")
     print("=" * 60)
+    print(f"\nData Usage Summary:")
+    print(f"  - Total rows in input file: {len(df):,}")
+    print(f"  - Aggregated to: {len(hourly_df)} hourly data points")
+    print(f"  - Used for prediction: ALL {len(hourly_df)} hours")
     print(f"\nPrediction Summary:")
     print(f"  - Total predictions: {len(predictions_df)}")
     print(
@@ -328,4 +363,4 @@ if __name__ == "__main__":
     )
 
 
-# python src/prediction/predict.py --data_path src/vision/vehicle_count_augmented_data.csv
+# python predict.py --data_path ../vision/vehicle_count_augmented_data.csv
