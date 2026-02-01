@@ -1,0 +1,5 @@
+now we have to update the prediction lstm module is using 'vehicle_count_data.csv' to predict for next 2 hours, now what i want you to do is to use 'vehicle_count_augmented_data.csv' and create 'traffic_prediction.csv' not just for next 2 hours but for every 1 hour in next 24 hours
+
+other thing in prediction module there are some made up values like speed or avgspeed, i don't want to use an made up values, only use the values that are in the data 'vehicle_count_augmented_data.csv'
+
+and other thing is that prediction should be only for congestion if there will be congestion or not like 'low', 'medium' 'high'
