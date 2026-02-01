@@ -1,0 +1,16 @@
+{
+  "threshold": 0.09092556685209274,
+  "threshold_percentile": 95.0,
+  "input_dim": 4,
+  "hidden_dims": [
+    32,
+    16
+  ],
+  "latent_dim": 8,
+  "beta": 1.0,
+  "best_epoch": 37,
+  "best_val_loss": 0.03630960615270812,
+  "error_mean": 0.036310818046331406,
+  "error_std": 0.029174121096730232,
+  "trained_at": "2026-02-01T19:32:04.952179"
+}
