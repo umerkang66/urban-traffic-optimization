@@ -8,307 +8,309 @@ Run with: python -m src.optimization.demo_cli
 import sys
 from pathlib import Path
 from datetime import datetime
-from typing import Tuple, Optional
+from typing import Tuple, Dict, Optional
 
+# Setup path
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.optimization.route_advisor import create_route_advisor
-from src.optimization.explainer import create_explainer
-
-# Try to import weather service
-try:
-    from src.weather.service import WeatherService
-
-    WEATHER_AVAILABLE = True
-except ImportError:
-    WEATHER_AVAILABLE = False
 
 
-def print_header():
-    """Print application header."""
-    print("\n" + "=" * 60)
-    print("🚗  SMART ROUTE ADVISOR - Urban Traffic Optimization")
-    print("=" * 60)
-    print("Deep Learning & Neural Networks Project")
-    print("University of Management and Technology, Lahore")
-    print("-" * 60)
+class WeatherFetcher:
+    """Handles weather data fetching from the weather module."""
+
+    def __init__(self):
+        self.service = None
+        self.available = False
+        self._initialize()
+
+    def _initialize(self):
+        """Try to initialize the weather service."""
+        try:
+            from src.weather import WeatherService
+
+            self.service = WeatherService()
+            self.available = True
+        except Exception as e:
+            print(f"  [Note] Weather service not available: {e}")
+            self.available = False
+
+    def fetch(self, lat: float, lon: float) -> Dict:
+        """Fetch weather for given coordinates."""
+        if not self.available or self.service is None:
+            return {"condition": "Clear", "impact_score": 0.0}
+
+        try:
+            weather, impact = self.service.get_weather_at_location(lat, lon)
+
+            condition = getattr(weather, "condition", "Unknown")
+            temp = getattr(weather, "temp_c", None)
+            humidity = getattr(weather, "humidity", None)
+
+            # Get impact score from travel time multiplier
+            multiplier = getattr(impact, "travel_time_multiplier", 1.0)
+            impact_score = max(0.0, min(1.0, multiplier - 1.0))
+
+            return {
+                "condition": condition,
+                "impact_score": impact_score,
+                "temperature": temp,
+                "humidity": humidity,
+            }
+        except Exception as e:
+            print(f"  [Warning] Weather fetch failed: {e}")
+            return {"condition": "Clear", "impact_score": 0.0}
 
 
-def print_intersections(advisor):
-    """Print available intersections."""
-    print("\n📍 Available Locations:")
-    print("-" * 40)
-    intersections = list(advisor.road_network.intersections.values())
-    for i, intersection in enumerate(intersections, 1):
-        print(f"  {i:2d}. {intersection.name}")
-        print(f"      ({intersection.latitude:.4f}, {intersection.longitude:.4f})")
-    print("-" * 40)
-    return intersections
+def print_banner():
+    """Print the application banner."""
+    print()
+    print("=" * 65)
+    print("       SMART ROUTE ADVISOR - Urban Traffic Optimization")
+    print("=" * 65)
+    print("  Deep Learning & Neural Networks Course Project (CS4152)")
+    print("  University of Management and Technology, Lahore")
+    print("-" * 65)
+    print()
 
 
-def get_coordinates_from_user(prompt: str, intersections: list) -> Tuple[float, float]:
-    """Get coordinates from user - either by selection or manual input."""
+def get_intersections(advisor):
+    """Get list of available intersections."""
+    return list(advisor.road_network.intersections.values())
+
+
+def display_locations(intersections):
+    """Display available locations to user."""
+    print("Available Locations:")
+    print("-" * 50)
+    for i, loc in enumerate(intersections, 1):
+        print(f"  [{i:2d}] {loc.name}")
+        print(f"       Coordinates: ({loc.latitude:.4f}, {loc.longitude:.4f})")
+    print("-" * 50)
+
+
+def get_user_coordinates(prompt: str, intersections: list) -> Tuple[float, float]:
+    """
+    Get coordinates from user input.
+    User can either select a numbered location or enter GPS coordinates.
+    """
     print(f"\n{prompt}")
-    print("  Enter location number (1-20) OR")
-    print("  Enter GPS coordinates as: lat,lon (e.g., 31.5204,74.3587)")
+    print("  Options:")
+    print("    - Enter a number (1-20) to select from the list above")
+    print("    - Enter GPS coordinates as: latitude, longitude")
+    print("    - Example: 31.5204, 74.3587")
 
     while True:
-        user_input = input("  > ").strip()
+        user_input = input("\n  Your choice: ").strip()
 
         if not user_input:
-            print("  ❌ Please enter a value")
+            print("  [Error] Please enter a value.")
             continue
 
-        # Check if it's a number (location selection)
+        # Check if user entered a number (location selection)
         if user_input.isdigit():
             idx = int(user_input) - 1
             if 0 <= idx < len(intersections):
-                intersection = intersections[idx]
-                print(f"  ✅ Selected: {intersection.name}")
-                return (intersection.latitude, intersection.longitude)
+                selected = intersections[idx]
+                print(f"  [OK] Selected: {selected.name}")
+                return (selected.latitude, selected.longitude)
             else:
-                print(f"  ❌ Invalid selection. Enter 1-{len(intersections)}")
+                print(
+                    f"  [Error] Please enter a number between 1 and {len(intersections)}."
+                )
                 continue
 
-        # Check if it's coordinates
+        # Check if user entered coordinates
         if "," in user_input:
             try:
-                parts = user_input.split(",")
-                lat = float(parts[0].strip())
-                lon = float(parts[1].strip())
-                if (
-                    30 <= lat <= 35 and 72 <= lon <= 76
-                ):  # Rough bounds for Lahore region
-                    print(f"  ✅ Coordinates: ({lat}, {lon})")
+                parts = user_input.replace(" ", "").split(",")
+                lat = float(parts[0])
+                lon = float(parts[1])
+
+                # Validate coordinates are in Pakistan/Lahore region
+                if 30.0 <= lat <= 35.0 and 72.0 <= lon <= 76.0:
+                    print(f"  [OK] Coordinates: ({lat:.4f}, {lon:.4f})")
                     return (lat, lon)
                 else:
-                    print("  ❌ Coordinates seem outside Lahore region")
+                    print("  [Error] Coordinates are outside the Lahore region.")
                     continue
             except (ValueError, IndexError):
-                print("  ❌ Invalid format. Use: lat,lon")
+                print("  [Error] Invalid format. Use: latitude, longitude")
                 continue
 
-        print("  ❌ Invalid input. Enter number or coordinates")
+        print("  [Error] Invalid input. Enter a number or coordinates.")
 
 
-def fetch_weather_auto(latitude: float, longitude: float) -> Tuple[str, float, dict]:
-    """Fetch weather automatically from weather module."""
-    if not WEATHER_AVAILABLE:
-        print("  ⚠️  Weather module not available, using clear weather")
-        return "Clear", 0.0, {}
-
-    try:
-        weather_service = WeatherService()
-        weather, impact = weather_service.get_weather_at_location(latitude, longitude)
-
-        # Extract condition and impact score
-        condition = weather.condition if hasattr(weather, "condition") else "Unknown"
-        impact_score = (
-            impact.travel_time_multiplier - 1.0
-            if hasattr(impact, "travel_time_multiplier")
-            else 0.0
-        )
-        impact_score = max(0.0, min(1.0, impact_score))  # Clamp to 0-1
-
-        weather_data = {
-            "condition": condition,
-            "impact_score": impact_score,
-            "temperature": getattr(weather, "temp_c", None),
-            "humidity": getattr(weather, "humidity", None),
-            "wind_speed": getattr(weather, "wind_kph", None),
-        }
-
-        return condition, impact_score, weather_data
-    except Exception as e:
-        print(f"  ⚠️  Could not fetch weather: {e}")
-        print("  ⚠️  Using clear weather as default")
-        return "Clear", 0.0, {}
-
-
-def print_route_recommendation(response):
-    """Print the route recommendation in a formatted way."""
+def display_route_result(response):
+    """Display the route recommendation results."""
     rec = response.recommendation
 
-    print("\n" + "=" * 60)
-    print("✅ RECOMMENDED ROUTE")
-    print("=" * 60)
+    print()
+    print("=" * 65)
+    print("  RECOMMENDED ROUTE")
+    print("=" * 65)
 
-    # Path
-    path = rec.path_names
-    if path:
-        print(f"\n📌 Route:")
-        for i, location in enumerate(path):
-            prefix = "   ├──" if i < len(path) - 1 else "   └──"
-            print(f"{prefix} {location}")
+    # Display the path
+    print("\n  Path:")
+    for i, location in enumerate(rec.path_names):
+        if i == 0:
+            prefix = "  [START]"
+        elif i == len(rec.path_names) - 1:
+            prefix = "  [END]  "
+        else:
+            prefix = "    |    "
+        print(f"  {prefix} {location}")
 
-    # Metrics
-    print(f"\n📊 Route Statistics:")
-    print(f"   ⏱️  Estimated Time: {rec.estimated_time_min:.0f} minutes")
-    print(f"   📏 Distance: {rec.distance_km:.1f} km")
-    print(f"   ⚠️  Risk Level: {rec.risk_level} ({rec.risk_score:.0%})")
-    print(f"   🎯 Confidence: {rec.confidence:.0%}")
+    # Display statistics
+    print("\n  Route Statistics:")
+    print(f"    - Estimated Time    : {rec.estimated_time_min:.1f} minutes")
+    print(f"    - Distance          : {rec.distance_km:.2f} km")
+    print(f"    - Risk Level        : {rec.risk_level}")
+    print(f"    - Risk Score        : {rec.risk_score:.1%}")
+    print(f"    - Confidence        : {rec.confidence:.1%}")
 
-    # Hazards avoided
+    # Display hazards if any
     if rec.hazards_avoided:
-        print(f"\n🚫 Hazards Avoided:")
-        for hazard in rec.hazards_avoided[:5]:
-            for factor in hazard.get("factors", [])[:1]:
-                detail = factor.get("detail", "Unknown")
-                conf = factor.get("confidence", 0)
-                source = factor.get("type", "unknown").title()
-                print(f"   • {detail}")
-                print(f"     (Source: {source}, Confidence: {conf:.0%})")
+        print("\n  Hazards Avoided:")
+        for hazard in rec.hazards_avoided[:3]:
+            factors = hazard.get("factors", [])
+            for factor in factors[:1]:
+                detail = factor.get("detail", "Unknown hazard")
+                source = factor.get("type", "unknown").upper()
+                print(f"    - [{source}] {detail}")
 
-    # Weather impact
+    # Display weather impact
     if response.weather_impact:
-        condition = response.weather_impact.get("condition", "")
         impact = response.weather_impact.get("impact_score", 0)
+        condition = response.weather_impact.get("condition", "Unknown")
         if impact > 0:
-            print(f"\n🌧️  Weather Impact:")
-            print(f"   Condition: {condition}")
-            print(f"   Travel impact: {impact:.0%}")
+            print(f"\n  Weather Impact:")
+            print(f"    - Condition: {condition}")
+            print(f"    - Travel time impact: +{impact:.0%}")
 
 
-def print_alternatives(response):
-    """Print alternative routes."""
+def display_alternatives(response):
+    """Display alternative routes."""
     alternatives = response.alternatives
 
     if not alternatives:
         return
 
-    print("\n" + "-" * 60)
-    print("🔄 ALTERNATIVE ROUTES")
-    print("-" * 60)
+    print()
+    print("-" * 65)
+    print("  ALTERNATIVE ROUTES")
+    print("-" * 65)
 
-    for i, alt in enumerate(alternatives[:3], 1):
-        alt_dict = alt.to_dict()
-        path_short = " → ".join(alt_dict["path"][:4])
-        if len(alt_dict["path"]) > 4:
-            path_short += " → ..."
+    for i, alt in enumerate(alternatives[:3], 2):
+        path_str = " -> ".join(alt.path_names[:4])
+        if len(alt.path_names) > 4:
+            path_str += " -> ..."
 
-        print(f"\n  Route {i + 1}:")
-        print(f"    Path: {path_short}")
+        print(f"\n  Route {i}:")
+        print(f"    Path: {path_str}")
         print(
-            f"    Time: {alt_dict['estimated_time_min']:.0f} min | Distance: {alt_dict['distance_km']:.1f} km"
+            f"    Time: {alt.estimated_time_min:.1f} min | Distance: {alt.distance_km:.2f} km"
         )
-        print(f"    Risk: {alt_dict['risk_level']} ({alt_dict['risk_score']:.0%})")
+        print(f"    Risk: {alt.risk_level} ({alt.risk_score:.1%})")
 
 
-def print_active_alerts(response):
-    """Print active alerts."""
+def display_alerts(response):
+    """Display active alerts."""
     alerts = response.active_alerts
 
     if not alerts:
         return
 
-    print("\n" + "-" * 60)
-    print("🚨 ACTIVE ALERTS")
-    print("-" * 60)
+    print()
+    print("-" * 65)
+    print("  ACTIVE ALERTS")
+    print("-" * 65)
 
     for alert in alerts[:5]:
-        category = alert.get("category", "unknown")
+        category = alert.get("category", "unknown").upper()
         location = alert.get("location", "Unknown")
         severity = alert.get("severity", "unknown")
-        source = alert.get("source", "Unknown")
-
-        icon = {
-            "accident": "🚗",
-            "breakdown": "🔧",
-            "protest": "📢",
-            "road_closure": "🚧",
-            "congestion": "🚦",
-        }.get(category, "⚠️")
-
-        print(f"  {icon} {category.title()} at {location}")
-        print(f"     Severity: {severity} | Source: {source}")
+        print(f"  [{category}] {location} - Severity: {severity}")
 
 
-def print_explanation(response):
-    """Print detailed explanation."""
-    print("\n" + "-" * 60)
-    print("📝 DETAILED EXPLANATION")
-    print("-" * 60)
-    print(response.explanation)
-
-
-def print_json_output(response):
-    """Print JSON output for debugging."""
-    import json
-
-    print("\n" + "-" * 60)
-    print("🔧 JSON OUTPUT")
-    print("-" * 60)
-    print(json.dumps(response.to_dict(), indent=2))
+def display_explanation(response):
+    """Display the detailed explanation."""
+    print()
+    print("-" * 65)
+    print("  EXPLANATION")
+    print("-" * 65)
+    print(f"  {response.explanation}")
 
 
 def main():
-    """Main CLI application."""
-    print_header()
+    """Main application entry point."""
+    print_banner()
 
-    # Initialize advisor
-    print("\n⏳ Initializing Route Advisor...")
+    # Initialize components
+    print("Initializing Smart Route Advisor...")
+    print("  - Loading road network (Lahore)...")
+    print("  - Loading risk scorer (VAE Anomaly, BERT Social, LSTM)...")
+
     advisor = create_route_advisor(use_rl=False)
-    print("✅ Ready!")
+    weather_fetcher = WeatherFetcher()
 
+    print("  - Ready!")
+
+    # Main loop
     while True:
-        # Show available intersections
-        intersections = print_intersections(advisor)
+        # Get available locations
+        intersections = get_intersections(advisor)
 
-        # Get origin
-        origin = get_coordinates_from_user("📍 ORIGIN (Starting Point):", intersections)
+        print()
+        display_locations(intersections)
 
-        # Get destination
-        destination = get_coordinates_from_user(
-            "🎯 DESTINATION (End Point):", intersections
-        )
+        # Get origin from user
+        origin = get_user_coordinates("ORIGIN (Starting Point):", intersections)
 
-        # Auto-fetch weather from weather module
-        print("\n🌤️  Fetching weather data...")
-        weather_condition, weather_impact, weather_data = fetch_weather_auto(
-            origin[0], origin[1]
-        )
-        print(f"  ✅ Weather: {weather_condition} (Impact: {weather_impact:.0%})")
+        # Get destination from user
+        destination = get_user_coordinates("DESTINATION (End Point):", intersections)
+
+        # Auto-fetch weather
+        print("\n  Fetching weather data...")
+        weather_data = weather_fetcher.fetch(origin[0], origin[1])
+        print(f"  [OK] Weather: {weather_data['condition']}")
         if weather_data.get("temperature"):
-            print(f"     Temperature: {weather_data['temperature']}°C")
+            print(f"       Temperature: {weather_data['temperature']}C")
 
-        # Set weather data
-        advisor.set_weather_data(
-            {"condition": weather_condition, "impact_score": weather_impact}
-        )
+        # Set weather in advisor
+        advisor.set_weather_data(weather_data)
 
-        # Get departure time
-        print(f"\n🕐 Departure Time: {datetime.now().strftime('%I:%M %p, %B %d, %Y')}")
+        # Show departure time
+        now = datetime.now()
+        print(f"\n  Departure Time: {now.strftime('%I:%M %p, %B %d, %Y')}")
+
+        # Analyze routes
+        print("\n  Analyzing routes...")
+        print("    - Checking anomaly alerts (VAE)...")
+        print("    - Checking social media events (BERT)...")
+        print("    - Checking weather conditions...")
+        print("    - Loading traffic predictions (LSTM)...")
+        print("    - Computing optimal route...")
 
         # Get recommendation
-        print("\n⏳ Analyzing routes...")
-        print("   • Checking anomaly alerts (VAE)...")
-        print("   • Checking social media events (BERT)...")
-        print("   • Checking weather conditions...")
-        print("   • Loading traffic predictions (LSTM)...")
-        print("   • Computing optimal route...")
-
         response = advisor.get_recommendation(
-            origin=origin, destination=destination, departure_time=datetime.now()
+            origin=origin, destination=destination, departure_time=now
         )
 
-        # Print results
-        print_route_recommendation(response)
-        print_alternatives(response)
-        print_active_alerts(response)
-        print_explanation(response)
+        # Display results
+        display_route_result(response)
+        display_alternatives(response)
+        display_alerts(response)
+        display_explanation(response)
 
-        # Ask for JSON output
-        show_json = input("\n📋 Show JSON output? (y/n) [n]: ").strip().lower()
-        if show_json == "y":
-            print_json_output(response)
-
-        # Continue or exit
-        print("\n" + "=" * 60)
-        again = input("🔄 Get another route? (y/n) [y]: ").strip().lower()
+        # Ask to continue
+        print()
+        print("=" * 65)
+        again = input("  Get another route? (y/n) [y]: ").strip().lower()
         if again == "n":
-            print("\n👋 Thank you for using Smart Route Advisor!")
-            print("   Drive safe! 🚗\n")
+            print("\n  Thank you for using Smart Route Advisor!")
+            print("  Drive safely!\n")
             break
 
 

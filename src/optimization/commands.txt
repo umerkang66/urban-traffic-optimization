@@ -1,0 +1,3 @@
+python -m src.optimization.train_rl --episodes 5000
+
+python -m src.optimization.demo_cli
