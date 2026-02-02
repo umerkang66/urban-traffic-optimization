@@ -1,0 +1,19 @@
+# Route Optimization Module Dependencies
+# Install with: pip install -r src/optimization/requirements.txt
+
+# Core ML
+torch>=2.0.0
+numpy>=1.24.0
+
+# Reinforcement Learning
+gymnasium>=0.29.0
+stable-baselines3>=2.0.0  # Optional: for PPO/SAC alternatives
+
+# Graph/Network
+networkx>=3.0
+
+# Data handling
+pandas>=2.0.0
+
+# Progress bars
+tqdm>=4.65.0
