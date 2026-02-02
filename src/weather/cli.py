@@ -280,3 +280,6 @@ if __name__ == "__main__":
 
 
 #  python -m src.weather.cli route --start "31.453096,74.288245" --end "31.460574,74.303564"
+
+
+# curl -s "https://api.weatherapi.com/v1/current.json?key=4e800b1cbba549ef9a065626212504&q=31.453096,74.288245" | python -m json.tool
