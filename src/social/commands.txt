@@ -4,4 +4,5 @@ python -m src.social.cli detect --max-tweets 5000
 
 python -m src.social.cli pipeline --max-tweets 5000
 
-python -m src.social.cli monitor --query "traffic accident lahore"
+
+python -m src.social.cli monitor --query "traffic accident lahore" --output data/events.json

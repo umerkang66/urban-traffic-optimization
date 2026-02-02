@@ -1,0 +1,53 @@
+[
+  {
+    "event_id": "EVT-20260202142254-000001",
+    "timestamp": "Mon Dec 29 13:37:55 +0000 2025",
+    "event_type": "accident",
+    "location": "M-2",
+    "affected_roads": ["M-2", "Motorway in lane"],
+    "severity": "unknown",
+    "confidence": 0.5229828357696533,
+    "source_type": "twitter",
+    "source_id": "2005634385488588861",
+    "source_text": "Traffic jam of about 6 km on M-2 Motorway in lane from Lahore to Islamabad due to accident of 2 heavy vehicles and a family car. https://t.co/I2rCClYSe7",
+    "coordinates": null,
+    "estimated_duration": 45,
+    "crowd_size": null,
+    "source_url": "https://x.com/bilalhattar7716/status/2005634385488588861",
+    "created_at": "2026-02-02T14:22:54.839410"
+  },
+  {
+    "event_id": "EVT-20260202142257-000002",
+    "timestamp": "Sat Dec 27 07:40:51 +0000 2025",
+    "event_type": "accident",
+    "location": "Heirs of road",
+    "affected_roads": ["Heirs of road"],
+    "severity": "unknown",
+    "confidence": 0.8362283110618591,
+    "source_type": "twitter",
+    "source_id": "2004819753853128736",
+    "source_text": "“Voices That Must Be Heard\nHeirs of road accident victims urge every citizen to respect traffic laws. One mistake can change many lives forever.”\n#Lahore #PunjabPolice #IGPunjab #TrafficAwareness #SafeRoads https://t.co/9XEHeGMULN",
+    "coordinates": null,
+    "estimated_duration": 45,
+    "crowd_size": null,
+    "source_url": "https://x.com/ctplahore/status/2004819753853128736",
+    "created_at": "2026-02-02T14:22:57.439570"
+  },
+  {
+    "event_id": "EVT-20260202142300-000003",
+    "timestamp": "Fri Dec 26 14:42:32 +0000 2025",
+    "event_type": "accident",
+    "location": "Heirs of road",
+    "affected_roads": ["Heirs of road"],
+    "severity": "unknown",
+    "confidence": 0.8362283110618591,
+    "source_type": "twitter",
+    "source_id": "2004563483288080755",
+    "source_text": "“Voices That Must Be Heard\nHeirs of road accident victims urge every citizen to respect traffic laws. One mistake can change many lives forever.”\n#Lahore #PunjabPolice #IGPunjab #TrafficAwareness #SafeRoads https://t.co/dvDvcvpfNm",
+    "coordinates": null,
+    "estimated_duration": 45,
+    "crowd_size": null,
+    "source_url": "https://x.com/ctplahore/status/2004563483288080755",
+    "created_at": "2026-02-02T14:23:00.235129"
+  }
+]

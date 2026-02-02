@@ -129,6 +129,23 @@ def cmd_monitor(args):
 
     events_detected = 0
 
+    # Load existing events from output file if it exists
+    existing_events = []
+    if args.output and os.path.exists(args.output):
+        try:
+            with open(args.output, "r", encoding="utf-8") as f:
+                content = f.read().strip()
+                if content:
+                    existing_events = json.loads(content)
+                    if not isinstance(existing_events, list):
+                        existing_events = [existing_events]
+            logger.info(
+                f"Loaded {len(existing_events)} existing events from {args.output}"
+            )
+        except (json.JSONDecodeError, IOError) as e:
+            logger.warning(f"Could not load existing events: {e}. Starting fresh.")
+            existing_events = []
+
     try:
         for event in detector.monitor_realtime(
             query=args.query, max_results=args.max_tweets
@@ -142,12 +159,15 @@ def cmd_monitor(args):
             print(f"  Text: {event.source_text[:100]}...")
 
             if args.output:
-                # Append to output file
-                with open(args.output, "a") as f:
-                    f.write(json.dumps(event.to_dict()) + "\n")
+                # Append to events list and write proper JSON array
+                existing_events.append(event.to_dict())
+                with open(args.output, "w", encoding="utf-8") as f:
+                    json.dump(existing_events, f, indent=2, ensure_ascii=False)
 
     except KeyboardInterrupt:
         print(f"\n\nMonitoring stopped. Detected {events_detected} events.")
+        if args.output:
+            print(f"Events saved to: {args.output}")
 
 
 def cmd_pipeline(args):
