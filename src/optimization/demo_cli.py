@@ -16,6 +16,14 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from src.optimization.route_advisor import create_route_advisor
 from src.optimization.explainer import create_explainer
 
+# Try to import weather service
+try:
+    from src.weather.service import WeatherService
+
+    WEATHER_AVAILABLE = True
+except ImportError:
+    WEATHER_AVAILABLE = False
+
 
 def print_header():
     """Print application header."""
@@ -84,30 +92,38 @@ def get_coordinates_from_user(prompt: str, intersections: list) -> Tuple[float, 
         print("  ❌ Invalid input. Enter number or coordinates")
 
 
-def get_weather_from_user() -> Tuple[str, float]:
-    """Get weather conditions from user."""
-    print("\n🌤️  Current Weather Conditions:")
-    print("  1. Clear (no impact)")
-    print("  2. Light Rain (15% impact)")
-    print("  3. Heavy Rain (40% impact)")
-    print("  4. Fog (30% impact)")
-    print("  5. Snow/Ice (50% impact)")
+def fetch_weather_auto(latitude: float, longitude: float) -> Tuple[str, float, dict]:
+    """Fetch weather automatically from weather module."""
+    if not WEATHER_AVAILABLE:
+        print("  ⚠️  Weather module not available, using clear weather")
+        return "Clear", 0.0, {}
 
-    weather_options = {
-        "1": ("Clear", 0.0),
-        "2": ("Light Rain", 0.15),
-        "3": ("Heavy Rain", 0.40),
-        "4": ("Fog", 0.30),
-        "5": ("Snow/Ice", 0.50),
-    }
+    try:
+        weather_service = WeatherService()
+        weather, impact = weather_service.get_weather_at_location(latitude, longitude)
 
-    while True:
-        choice = input("  Select (1-5) [default: 1]: ").strip() or "1"
-        if choice in weather_options:
-            condition, impact = weather_options[choice]
-            print(f"  ✅ Weather: {condition}")
-            return condition, impact
-        print("  ❌ Invalid choice")
+        # Extract condition and impact score
+        condition = weather.condition if hasattr(weather, "condition") else "Unknown"
+        impact_score = (
+            impact.travel_time_multiplier - 1.0
+            if hasattr(impact, "travel_time_multiplier")
+            else 0.0
+        )
+        impact_score = max(0.0, min(1.0, impact_score))  # Clamp to 0-1
+
+        weather_data = {
+            "condition": condition,
+            "impact_score": impact_score,
+            "temperature": getattr(weather, "temp_c", None),
+            "humidity": getattr(weather, "humidity", None),
+            "wind_speed": getattr(weather, "wind_kph", None),
+        }
+
+        return condition, impact_score, weather_data
+    except Exception as e:
+        print(f"  ⚠️  Could not fetch weather: {e}")
+        print("  ⚠️  Using clear weather as default")
+        return "Clear", 0.0, {}
 
 
 def print_route_recommendation(response):
@@ -247,8 +263,14 @@ def main():
             "🎯 DESTINATION (End Point):", intersections
         )
 
-        # Get weather
-        weather_condition, weather_impact = get_weather_from_user()
+        # Auto-fetch weather from weather module
+        print("\n🌤️  Fetching weather data...")
+        weather_condition, weather_impact, weather_data = fetch_weather_auto(
+            origin[0], origin[1]
+        )
+        print(f"  ✅ Weather: {weather_condition} (Impact: {weather_impact:.0%})")
+        if weather_data.get("temperature"):
+            print(f"     Temperature: {weather_data['temperature']}°C")
 
         # Set weather data
         advisor.set_weather_data(

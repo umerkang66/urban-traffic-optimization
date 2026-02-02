@@ -190,7 +190,15 @@ class RouteOptimizationEnv(gym.Env):
         # Pad if fewer than k routes
         while len(route_features) < self.k_routes:
             route_features.append(np.ones(self.features_per_route, dtype=np.float32))
-            self.route_risks.append({"total_risk": 1.0, "max_risk": 1.0, "hazards": []})
+            self.route_risks.append(
+                {
+                    "total_risk": 1.0,
+                    "average_risk": 1.0,
+                    "max_risk": 1.0,
+                    "num_hazards": 0,
+                    "hazards": [],
+                }
+            )
 
         # Concatenate route features
         state = np.concatenate(route_features[: self.k_routes])

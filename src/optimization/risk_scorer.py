@@ -243,7 +243,7 @@ class RiskScorer:
             filepath = self.data_dir / "events.json"
 
         try:
-            with open(filepath, "r") as f:
+            with open(filepath, "r", encoding="utf-8") as f:
                 self._social_events = json.load(f)
         except Exception as e:
             print(f"Warning: Could not load social events: {e}")
@@ -254,7 +254,7 @@ class RiskScorer:
     def load_lstm_predictions(self, filepath: Optional[str] = None) -> pd.DataFrame:
         """Load traffic predictions from LSTM model."""
         if filepath is None:
-            filepath = self.src_dir / "prediction" / "traffic_predictions.csv"
+            filepath = self.src_dir / "prediction" / "traffic_prediction.csv"
 
         try:
             self._lstm_predictions = pd.read_csv(filepath)

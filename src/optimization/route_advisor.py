@@ -212,12 +212,20 @@ class RouteAdvisor:
             # Build route details
             details = self.road_network.get_path_details(path)
 
+            # Handle empty or incomplete details
+            if not details:
+                details = {
+                    "total_time_min": base_time,
+                    "total_distance_km": 0.0,
+                    "num_intersections": len(path),
+                }
+
             route_scores.append(
                 {
                     "path": path,
                     "base_time": base_time,
-                    "adjusted_time": details["total_time_min"],
-                    "distance": details["total_distance_km"],
+                    "adjusted_time": details.get("total_time_min", base_time),
+                    "distance": details.get("total_distance_km", 0.0),
                     "risk": path_risk,
                     "details": details,
                 }
