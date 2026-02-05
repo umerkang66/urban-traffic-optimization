@@ -253,6 +253,13 @@ The model is trained using:
 \label{fig:lstm_pred}
 \end{figure}
 
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{images/charts/prediction_evaluation.png}
+\caption{Traffic prediction model evaluation metrics showing training loss and validation performance.}
+\label{fig:prediction_eval}
+\end{figure}
+
 \section{Module 3: Anomaly Detection}
 
 \subsection{Variational Autoencoder Design}
@@ -306,6 +313,20 @@ The system detects:
     \item Potential accidents and incidents
     \item Construction zone effects
 \end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{images/charts/evaluation_training_curves.png}
+\caption{VAE training curves showing reconstruction loss and KL divergence convergence over epochs.}
+\label{fig:anomaly_training}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{images/charts/evaluation_error_distribution.png}
+\caption{Reconstruction error distribution for normal vs anomalous samples, illustrating threshold selection.}
+\label{fig:anomaly_error}
+\end{figure}
 
 \section{Module 4: Data Augmentation (GAN)}
 
@@ -368,6 +389,20 @@ GAN quality is assessed using:
     \item Q-Q plot analysis
     \item Statistical tests (Kolmogorov-Smirnov)
 \end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{images/charts/validation_summary.png}
+\caption{GAN validation summary showing overall data generation quality metrics.}
+\label{fig:gan_summary}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{images/charts/distribution_comparison.png}
+\caption{Distribution comparison between real and GAN-generated traffic data.}
+\label{fig:gan_distribution}
+\end{figure}
 
 \section{Module 5: Route Optimization (DQN)}
 
