@@ -187,7 +187,3 @@ python src/optimization/demo_cli.py
 This project is developed for academic purposes at the University of Management and Technology, Lahore.
 
 ---
-
-<p align="center">
-  <i>Built with ❤️ for smarter cities</i>
-</p>
