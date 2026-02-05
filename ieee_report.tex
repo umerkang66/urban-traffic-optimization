@@ -104,33 +104,7 @@ The Urban Traffic Optimization System consists of seven interconnected modules o
 
 \begin{figure}[htbp]
 \centering
-\setlength{\fboxsep}{10pt}
-\fbox{%
-\begin{minipage}{0.85\columnwidth}
-\centering
-\textbf{URBAN TRAFFIC OPTIMIZATION SYSTEM}\\[8pt]
-\fbox{\parbox{0.9\linewidth}{\centering
-\textbf{DATA INGESTION LAYER}\\[3pt]
-\small BDD100K Dataset $\bullet$ CityPulse Sensors\\
-Weather API $\bullet$ Social Media (Twitter)
-}}\\[5pt]
-$\Downarrow$\\[5pt]
-\fbox{\parbox{0.9\linewidth}{\centering
-\textbf{PROCESSING LAYER}\\[3pt]
-\small
-\begin{tabular}{ccc}
-Vision & LSTM & VAE \\
-(YOLOv8) & (Predict) & (Anomaly)
-\end{tabular}
-}}\\[5pt]
-$\Downarrow$\\[5pt]
-\fbox{\parbox{0.9\linewidth}{\centering
-\textbf{DECISION LAYER}\\[3pt]
-\small DQN Route Optimization\\
-Explainable Recommendations
-}}
-\end{minipage}%
-}
+\includegraphics[width=\columnwidth]{images/architecture/main-architecture.png}
 \caption{System architecture overview showing the three-tier design with data ingestion, processing, and decision layers.}
 \label{fig:architecture}
 \end{figure}
@@ -163,6 +137,13 @@ YOLOv8 utilizes a CSPDarknet backbone with Path Aggregation Network (PAN) for mu
     \item Neck: Feature Pyramid Network (FPN) + PAN
     \item Head: Decoupled head for classification and regression
 \end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{images/architecture/yolo_v8.png}
+\caption{YOLOv8 architecture showing the backbone, neck, and detection head components.}
+\label{fig:yolov8}
+\end{figure}
 
 \subsubsection{Input Processing}
 Images are resized to 640×640 pixels with automatic letterboxing to maintain aspect ratio. Data augmentation during training includes mosaic augmentation, mixup, and geometric transformations.
@@ -234,6 +215,13 @@ where $T$ is the input sequence length and the output predicts 24 hourly values 
     \item Output Reshape: $48 \rightarrow 24 \times 2$
 \end{itemize}
 
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{images/architecture/lstm.png}
+\caption{LSTM network architecture for traffic flow prediction with stacked layers.}
+\label{fig:lstm}
+\end{figure}
+
 \subsection{LSTM Cell Equations}
 The LSTM cell computations are:
 
@@ -257,6 +245,13 @@ The model is trained using:
     \item Epochs: 20 with early stopping
     \item Train/Validation Split: 80\%/20\% (temporal split)
 \end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{images/architecture/lstm_prediction.png}
+\caption{LSTM prediction results showing actual vs predicted traffic flow over 24-hour forecast window.}
+\label{fig:lstm_pred}
+\end{figure}
 
 \section{Module 3: Anomaly Detection}
 
@@ -335,6 +330,13 @@ Architecture: Input(3) → 256 → 128 → 64 → Sigmoid(1)
 
 Dropout (0.3) is applied for regularization.
 
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{images/architecture/gan.png}
+\caption{GAN architecture showing the Generator and Discriminator networks for traffic data augmentation.}
+\label{fig:gan}
+\end{figure}
+
 \subsection{Training Objective}
 The GAN follows the minimax game:
 
@@ -391,6 +393,13 @@ Q(s, a; \theta) = V(s; \theta_v) + A(s, a; \theta_a) - \frac{1}{|A|}\sum_{a'} A(
     \item Value Stream: 64 → 32 → 1
     \item Advantage Stream: 64 → 32 → $|A|$
 \end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{images/architecture/reinforcement_learning.png}
+\caption{Deep Q-Network (DQN) architecture with Dueling streams for route optimization.}
+\label{fig:dqn}
+\end{figure}
 
 \subsection{Experience Replay}
 The agent uses prioritized experience replay:
@@ -453,6 +462,13 @@ Weather data is obtained from WeatherAPI.com, providing:
     \item Wind speed and direction
     \item Weather condition codes
 \end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{images/architecture/weather_module.png}
+\caption{Weather integration module showing data flow from API to impact calculation.}
+\label{fig:weather}
+\end{figure}
 
 \subsection{Impact Calculation}
 Weather impact on travel time is modeled as:
@@ -520,6 +536,13 @@ Zero-shot classification is used with BERT-based models:
 P(event\_type|text) = \text{softmax}(\text{BERT}(text) \cdot W_{class})
 \end{equation}
 
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{images/architecture/bert.png}
+\caption{BERT-based event classification architecture for social media event detection.}
+\label{fig:bert}
+\end{figure}
+
 \subsection{Location Extraction}
 Named Entity Recognition (NER) extracts geographic entities:
 \begin{itemize}
@@ -543,6 +566,13 @@ Each detected event includes:
   "source_type": "twitter"
 }
 \end{lstlisting}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{images/architecture/userinterface_cli.png}
+\caption{Command-line interface demonstration of the Urban Traffic Optimization System.}
+\label{fig:cli}
+\end{figure}
 
 \section{Experimental Evaluation}
 

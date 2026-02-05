@@ -7,3 +7,4 @@ __pycache__
 *.save
 vehicle_count_augmented_data.csv
 .env
+*.tex
