@@ -9,12 +9,38 @@ import sys
 from pathlib import Path
 from datetime import datetime
 from typing import Tuple, Dict, List
+import pandas as pd
 
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.optimization.road_network import create_lahore_network
 from src.optimization.risk_scorer import create_risk_scorer
+
+# Mapping from intersection IDs to readable location names
+INTERSECTION_NAMES = {
+    "002b485a-3f6603f2": "Johar Town",
+    "INT_01": "UMT Johar Town",
+    "INT_02": "Faisal Town",
+    "INT_03": "Model Town",
+    "INT_04": "Liberty Market",
+    "INT_05": "Mall Road Junction",
+    "INT_06": "Data Darbar",
+    "INT_07": "Railway Station",
+    "INT_08": "Anarkali",
+    "INT_09": "Canal Road",
+    "INT_10": "DHA Phase 5",
+    "INT_11": "Gulberg III",
+    "INT_12": "Jail Road Junction",
+    "INT_13": "Garden Town",
+    "INT_14": "Cavalry Ground",
+    "INT_15": "Packages Mall",
+    "INT_16": "Thokar Niaz Baig",
+    "INT_17": "Walton Road",
+    "INT_18": "Shahdara",
+    "INT_19": "GT Road Junction",
+    "INT_20": "Ring Road Interchange",
+}
 
 
 def print_banner():
@@ -28,17 +54,23 @@ def print_banner():
     print("-" * 60)
 
 
+def get_intersection_name(intersection_id: str) -> str:
+    """Get human-readable name for intersection ID."""
+    return INTERSECTION_NAMES.get(intersection_id, intersection_id)
+
+
 def get_weather_data(lat: float, lon: float) -> Dict:
-    """Fetch weather from weather module."""
+    """Fetch real-time weather from weather module."""
     try:
         from src.weather import WeatherService
 
         service = WeatherService()
         weather, impact = service.get_weather_at_location(lat, lon)
 
+        # Use correct attribute names from WeatherCondition class
         return {
-            "condition": getattr(weather, "condition", "Unknown"),
-            "temperature": getattr(weather, "temp_c", None),
+            "condition": getattr(weather, "condition_text", "Unknown"),
+            "temperature": getattr(weather, "temperature_c", None),
             "humidity": getattr(weather, "humidity", None),
             "wind_kph": getattr(weather, "wind_kph", None),
             "visibility_km": getattr(weather, "visibility_km", None),
@@ -46,91 +78,274 @@ def get_weather_data(lat: float, lon: float) -> Dict:
             "driving_condition": getattr(impact, "driving_condition", None),
         }
     except Exception as e:
-        return {"condition": "Clear", "impact_score": 0.0, "error": str(e)}
+        return {"condition": "Unknown", "impact_score": 0.0, "error": str(e)}
 
 
 def get_lstm_prediction(
     risk_scorer, segment_ids: List[str], current_time: datetime
 ) -> Dict:
-    """Get LSTM congestion prediction for segments."""
+    """Get LSTM congestion prediction for segments based on actual prediction data."""
     if risk_scorer._lstm_predictions is None or risk_scorer._lstm_predictions.empty:
         return {"congestion": "Unknown", "level": "N/A", "available": False}
 
-    # Aggregate congestion from predictions
-    hour = current_time.hour
-    is_rush_hour = hour in [7, 8, 9, 17, 18, 19]
+    df = risk_scorer._lstm_predictions
+    current_hour = current_time.hour
 
-    if is_rush_hour:
-        congestion = "HIGH"
-        level = "Peak hours - Heavy traffic expected"
-    elif hour in [10, 11, 12, 13, 14, 15, 16]:
-        congestion = "MEDIUM"
-        level = "Moderate traffic"
-    else:
-        congestion = "LOW"
-        level = "Light traffic"
+    # Find the closest timestamp prediction to current time
+    # Match by hour (e.g., 23:30 should use 23:00 prediction)
+    best_match = None
+    best_congestion = "Low"
+    best_vehicle_count = 0.0
+    best_timestamp = None
 
+    for _, row in df.iterrows():
+        try:
+            pred_time = pd.to_datetime(row.get("timestamp"))
+            pred_hour = pred_time.hour
+
+            # Match predictions for current hour or closest
+            if pred_hour == current_hour:
+                congestion = row.get("congestion_level", "Low")
+                vehicle_count = row.get("predicted_vehicle_count", 0)
+
+                # Take the worst congestion found
+                congestion_rank = {"Low": 0, "Medium": 1, "High": 2}
+                if congestion_rank.get(congestion, 0) > congestion_rank.get(
+                    best_congestion, 0
+                ):
+                    best_congestion = congestion
+                    best_vehicle_count = vehicle_count
+                    best_timestamp = pred_time
+                    best_match = row
+        except:
+            continue
+
+    if best_match is not None:
+        level_desc = {
+            "Low": "Light traffic expected",
+            "Medium": "Moderate traffic - expect delays",
+            "High": "Heavy congestion - significant delays",
+        }
+        return {
+            "congestion": best_congestion.upper(),
+            "level": level_desc.get(best_congestion, "Unknown traffic level"),
+            "hour": current_hour,
+            "predicted_vehicles": best_vehicle_count,
+            "prediction_time": (
+                best_timestamp.strftime("%Y-%m-%d %H:%M") if best_timestamp else None
+            ),
+            "available": True,
+        }
+
+    # Fallback if no matching predictions found
     return {
-        "congestion": congestion,
-        "level": level,
-        "hour": hour,
-        "is_rush_hour": is_rush_hour,
-        "available": True,
+        "congestion": "Unknown",
+        "level": "No prediction data for current hour",
+        "hour": current_hour,
+        "available": False,
     }
 
 
-def get_anomaly_alerts(risk_scorer, segment_ids: List[str]) -> Dict:
-    """Get VAE anomaly alerts for segments."""
+def get_anomaly_alerts(risk_scorer, segment_ids: List[str], lstm_data: Dict) -> Dict:
+    """Get VAE anomaly alerts for segments with LSTM correlation."""
     alerts = []
 
     if risk_scorer._anomaly_data is not None and not risk_scorer._anomaly_data.empty:
         df = risk_scorer._anomaly_data
-        for _, row in df.head(5).iterrows():
+        current_time = datetime.now()
+
+        for _, row in df.head(10).iterrows():
             anomaly_type = row.get("anomaly_type", "unknown")
             severity = row.get("severity", "medium")
             confidence = row.get("confidence_score", 0.7)
-            location = row.get("location", "Unknown area")
-            alerts.append(
-                {
-                    "type": anomaly_type,
-                    "severity": severity,
-                    "confidence": confidence,
-                    "location": location,
-                }
-            )
 
-    has_critical = any(a["severity"] == "high" for a in alerts)
+            # Get location from intersection_id and map to readable name
+            intersection_id = row.get("intersection_id", "")
+            location = get_intersection_name(intersection_id)
+
+            # Get timestamp for freshness check
+            try:
+                anomaly_time = pd.to_datetime(row.get("timestamp"))
+                time_diff_hours = abs(
+                    (current_time - anomaly_time).total_seconds() / 3600
+                )
+                is_recent = time_diff_hours <= 6  # Within 6 hours
+            except:
+                is_recent = True
+
+            # Correlate with LSTM prediction
+            lstm_correlation = ""
+            if lstm_data.get("available") and lstm_data.get("congestion") in [
+                "HIGH",
+                "MEDIUM",
+            ]:
+                lstm_correlation = (
+                    f" (correlates with {lstm_data['congestion']} congestion)"
+                )
+
+            if (
+                confidence > 0.5 and is_recent
+            ):  # Only show high-confidence recent alerts
+                alerts.append(
+                    {
+                        "type": anomaly_type,
+                        "severity": severity,
+                        "confidence": confidence,
+                        "location": location,
+                        "lstm_correlation": lstm_correlation,
+                    }
+                )
+
+    # Deduplicate by type and location
+    seen = set()
+    unique_alerts = []
+    for alert in alerts:
+        key = (alert["type"], alert["location"])
+        if key not in seen:
+            seen.add(key)
+            unique_alerts.append(alert)
+
+    has_critical = any(a["severity"] == "high" for a in unique_alerts)
 
     return {
-        "alerts": alerts,
-        "count": len(alerts),
+        "alerts": unique_alerts[:5],  # Limit to top 5
+        "count": len(unique_alerts),
         "has_critical": has_critical,
-        "status": "DANGER" if has_critical else ("WARNING" if alerts else "CLEAR"),
+        "status": (
+            "DANGER" if has_critical else ("WARNING" if unique_alerts else "CLEAR")
+        ),
     }
 
 
-def get_social_events(risk_scorer, segment_ids: List[str]) -> Dict:
-    """Get BERT social media events for segments."""
+def get_social_events(
+    risk_scorer, segment_ids: List[str], origin_name: str, dest_name: str
+) -> Dict:
+    """Get BERT social media events filtered by route relevance."""
     events = []
 
+    # Keywords to match route locations
+    route_keywords = []
+    for name in [origin_name, dest_name]:
+        # Add the name and its parts
+        route_keywords.append(name.lower())
+        for part in name.split():
+            if len(part) > 3:  # Skip short words
+                route_keywords.append(part.lower())
+
+    # Add general Lahore keywords for relevance
+    lahore_keywords = [
+        "lahore",
+        "johar",
+        "faisal",
+        "model",
+        "liberty",
+        "mall road",
+        "data darbar",
+        "railway",
+        "anarkali",
+        "canal",
+        "dha",
+        "gulberg",
+        "jail road",
+        "garden",
+        "cavalry",
+        "packages",
+        "thokar",
+        "walton",
+        "shahdara",
+        "gt road",
+        "ring road",
+        "motorway",
+        "m-2",
+    ]
+
     if risk_scorer._social_events:
-        for event in risk_scorer._social_events[:5]:
+        current_time = datetime.now()
+
+        for event in risk_scorer._social_events:
             event_type = event.get("event_type", "unknown")
             location = event.get("location", "Unknown")
             severity = event.get("severity", "medium")
-            events.append(
-                {"type": event_type, "location": location, "severity": severity}
-            )
+            source_text = event.get("source_text", "")
+            affected_roads = event.get("affected_roads", [])
+
+            # Check event freshness (within 24 hours)
+            try:
+                event_timestamp = event.get("timestamp", "")
+                if event_timestamp:
+                    # Parse various timestamp formats
+                    try:
+                        evt_time = datetime.strptime(
+                            event_timestamp, "%a %b %d %H:%M:%S %z %Y"
+                        )
+                    except:
+                        try:
+                            evt_time = datetime.fromisoformat(
+                                event_timestamp.replace("Z", "+00:00")
+                            )
+                        except:
+                            evt_time = current_time
+
+                    # Make comparison timezone-naive
+                    evt_time_naive = evt_time.replace(tzinfo=None)
+                    hours_old = abs(
+                        (current_time - evt_time_naive).total_seconds() / 3600
+                    )
+                    if hours_old > 48:  # Skip events older than 48 hours
+                        continue
+            except:
+                pass
+
+            # Check if event is relevant to route or Lahore area
+            event_text = f"{location} {source_text} {' '.join(affected_roads)}".lower()
+            is_relevant = any(kw in event_text for kw in lahore_keywords)
+            is_route_specific = any(kw in event_text for kw in route_keywords)
+
+            # Prioritize route-specific events, but include Lahore events
+            if is_relevant or is_route_specific:
+                events.append(
+                    {
+                        "type": event_type,
+                        "location": location,
+                        "severity": severity,
+                        "is_route_specific": is_route_specific,
+                        "source_preview": (
+                            source_text[:80] + "..."
+                            if len(source_text) > 80
+                            else source_text
+                        ),
+                    }
+                )
+
+    # Sort: route-specific first, then by severity
+    severity_order = {"high": 0, "medium": 1, "low": 2, "unknown": 3}
+    events.sort(
+        key=lambda e: (
+            0 if e["is_route_specific"] else 1,
+            severity_order.get(e["severity"], 3),
+        )
+    )
+
+    # Deduplicate by location and type
+    seen = set()
+    unique_events = []
+    for event in events:
+        key = (event["type"], event["location"])
+        if key not in seen:
+            seen.add(key)
+            unique_events.append(event)
 
     has_blocking = any(
-        e["type"] in ["protest", "accident", "road_closure"] for e in events
+        e["type"] in ["protest", "accident", "road_closure"] for e in unique_events
     )
 
     return {
-        "events": events,
-        "count": len(events),
+        "events": unique_events[:5],  # Top 5
+        "count": len(unique_events),
         "has_blocking": has_blocking,
-        "status": "BLOCKED" if has_blocking else ("ACTIVITY" if events else "CLEAR"),
+        "status": (
+            "BLOCKED" if has_blocking else ("ACTIVITY" if unique_events else "CLEAR")
+        ),
     }
 
 
@@ -187,7 +402,7 @@ def display_decision(decision: str, summary: str):
 
 
 def display_module_reasons(weather: Dict, lstm: Dict, anomaly: Dict, social: Dict):
-    """Display reasons from each module."""
+    """Display reasons from each module with proper integration."""
     print("-" * 60)
     print("  MODULE-WISE ANALYSIS")
     print("-" * 60)
@@ -198,11 +413,18 @@ def display_module_reasons(weather: Dict, lstm: Dict, anomaly: Dict, social: Dic
     if lstm.get("available"):
         cong = lstm.get("congestion", "Unknown")
         level = lstm.get("level", "")
+        pred_time = lstm.get("prediction_time", "")
+        pred_vehicles = lstm.get("predicted_vehicles", 0)
         status = "🔴" if cong == "HIGH" else ("🟡" if cong == "MEDIUM" else "🟢")
         print(f"    Congestion: {cong} {status}")
         print(f"    Details: {level}")
+        if pred_time:
+            print(
+                f"    Prediction for: {pred_time} ({pred_vehicles:.1f} vehicles predicted)"
+            )
     else:
         print("    Status: Data not available")
+        print(f"    Note: {lstm.get('level', 'No prediction data')}")
 
     # Weather Module
     print()
@@ -210,14 +432,23 @@ def display_module_reasons(weather: Dict, lstm: Dict, anomaly: Dict, social: Dic
     condition = weather.get("condition", "Unknown")
     temp = weather.get("temperature")
     impact = weather.get("impact_score", 0)
-    status = "🔴" if impact > 0.3 else ("🟡" if impact > 0.1 else "🟢")
-    print(f"    Condition: {condition} {status}")
-    if temp:
-        print(f"    Temperature: {temp}°C")
-    if impact > 0:
-        print(f"    Travel Impact: +{impact:.0%} delay")
+    driving_cond = weather.get("driving_condition")
+    error = weather.get("error")
+
+    if error:
+        print(f"    Status: Unable to fetch ⚠️")
+        print(f"    Note: {error[:60]}...")
     else:
-        print("    Travel Impact: None")
+        status = "🔴" if impact > 0.3 else ("🟡" if impact > 0.1 else "🟢")
+        print(f"    Condition: {condition} {status}")
+        if temp is not None:
+            print(f"    Temperature: {temp}°C")
+        if driving_cond:
+            print(f"    Driving: {driving_cond}")
+        if impact > 0:
+            print(f"    Travel Impact: +{impact:.0%} delay expected")
+        else:
+            print("    Travel Impact: None")
 
     # VAE Anomaly Module
     print()
@@ -234,9 +465,11 @@ def display_module_reasons(weather: Dict, lstm: Dict, anomaly: Dict, social: Dic
             atype = alert["type"].upper()
             sev = alert["severity"]
             loc = alert["location"]
-            print(f"    - {atype} ({sev}) at {loc}")
+            corr = alert.get("lstm_correlation", "")
+            conf = alert.get("confidence", 0)
+            print(f"    - {atype} ({sev}, {conf:.0%} conf) at {loc}{corr}")
     else:
-        print("    No anomalies detected")
+        print("    No anomalies detected on route")
 
     # BERT Social Module
     print()
@@ -252,7 +485,8 @@ def display_module_reasons(weather: Dict, lstm: Dict, anomaly: Dict, social: Dic
         for event in social["events"][:3]:
             etype = event["type"].upper()
             loc = event["location"]
-            print(f"    - {etype} reported near {loc}")
+            route_tag = " [ON ROUTE]" if event.get("is_route_specific") else ""
+            print(f"    - {etype} reported near {loc}{route_tag}")
     else:
         print("    No traffic-affecting events on social media")
 
@@ -326,6 +560,8 @@ def main():
         dest_lat, dest_lon, dest_name = get_user_input("DESTINATION:", intersections)
 
         print("\nAnalyzing route...")
+        current_time = datetime.now()
+        print(f"  Current time: {current_time.strftime('%Y-%m-%d %H:%M')}")
 
         # Find route
         origin_node = road_network.find_nearest_node(origin_lat, origin_lon)
@@ -353,13 +589,15 @@ def main():
         weather_data = get_weather_data(origin_lat, origin_lon)
 
         print("  - Getting LSTM predictions...")
-        lstm_data = get_lstm_prediction(risk_scorer, segment_ids, datetime.now())
+        lstm_data = get_lstm_prediction(risk_scorer, segment_ids, current_time)
 
         print("  - Checking VAE anomalies...")
-        anomaly_data = get_anomaly_alerts(risk_scorer, segment_ids)
+        anomaly_data = get_anomaly_alerts(risk_scorer, segment_ids, lstm_data)
 
         print("  - Checking social media...")
-        social_data = get_social_events(risk_scorer, segment_ids)
+        social_data = get_social_events(
+            risk_scorer, segment_ids, origin_name, dest_name
+        )
 
         # Make decision
         decision, summary = make_decision(
