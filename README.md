@@ -147,41 +147,6 @@ python src/optimization/demo_cli.py
 - **NLP**: Transformers (BERT)
 - **APIs**: WeatherAPI, Twitter API
 
----
-
-## Team
-
-<table>
-  <tr>
-    <td align="center">
-      <img src="images/people/umer.jpg" width="100px;" alt="Muhammad Umer"/><br />
-      <b>Muhammad Umer</b><br />
-      <sub>F2023266912</sub><br />
-      <sub>GAN Architecture</sub>
-    </td>
-    <td align="center">
-      <img src="images/people/talal.png" width="100px;" alt="Talal Zahid"/><br />
-      <b>Talal Zahid</b><br />
-      <sub>F2022266500</sub><br />
-      <sub>Vision, LSTM, VAE</sub>
-    </td>
-    <td align="center">
-      <img src="images/people/rahima.jpg" width="100px;" alt="Rahima Ali"/><br />
-      <b>Rahima Ali</b><br />
-      <sub>F2025439018</sub><br />
-      <sub>NLP Systems</sub>
-    </td>
-    <td align="center">
-      <img src="images/people/isma.jpg" width="100px;" alt="Isma Arooj"/><br />
-      <b>Isma Arooj</b><br />
-      <sub>F2025439025</sub><br />
-      <sub>Event Detection</sub>
-    </td>
-  </tr>
-</table>
-
----
-
 ## License
 
 This project is developed for academic purposes at the University of Management and Technology, Lahore.
