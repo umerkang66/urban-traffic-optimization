@@ -63,6 +63,10 @@ class TwitterAPIError(Exception):
     pass
 
 
+class ServiceDiscontinuedError(TwitterAPIError):
+    """A provider shutdown cannot be recovered by rotating keys."""
+
+
 class RateLimitError(TwitterAPIError):
     """Rate limit exceeded."""
 
@@ -224,7 +228,18 @@ class TwitterClient:
                     key_state.mark_success()
                     return response.json()
 
-                elif response.status_code == 401:
+                if response.status_code == 410:
+                    try:
+                        body = response.json()
+                    except ValueError:
+                        body = None
+                    if isinstance(body, dict) and body.get("code") == "service_discontinued":
+                        raise ServiceDiscontinuedError(
+                            "TwitterAPI.io has shut down (HTTP 410). "
+                            "Retrying with another key will not restore access."
+                        )
+
+                if response.status_code == 401:
                     logger.error(
                         f"Authentication failed for key ...{key_state.key[-8:]}"
                     )
@@ -296,6 +311,8 @@ class TwitterClient:
                     f"Fetched {len(tweets)} tweets (batch {i//batch_size + 1})"
                 )
 
+            except ServiceDiscontinuedError:
+                raise
             except NoAvailableKeysError:
                 logger.error("All API keys exhausted during batch fetch")
                 break
@@ -334,6 +351,8 @@ class TwitterClient:
                 tweets = response.get("tweets", [])
                 yield tweets
 
+            except ServiceDiscontinuedError:
+                raise
             except NoAvailableKeysError:
                 logger.error("All API keys exhausted")
                 raise
